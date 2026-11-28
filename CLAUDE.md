@@ -30,3 +30,12 @@ Small steps. Explain tradeoffs briefly. Point out bugs directly.
 ## Git
 - Never run git add, git commit, git push, or create branches. I do all git operations myself.
 - You may run read-only commands: git status, git diff, git log.
+
+
+## LLM rules
+- Agents call the LLM only through src/llm.js (generateText). No SDK imports elsewhere.
+- Backend: Vertex AI Gemini, auth via Application Default Credentials only, no API keys.
+  LLM_MODEL=gemini-3.5-flash, LLM_LOCATION=global (both from env vars, never hardcoded).
+- Cost cap in llm.js: maxOutputTokens 2048, and keep thinking minimal using the SDK's
+  thinking config. Check the SDK docs for the exact option name; do not guess it.
+- Node engines must be "22.x" (20.x is unavailable in Cloud Run buildpacks).
