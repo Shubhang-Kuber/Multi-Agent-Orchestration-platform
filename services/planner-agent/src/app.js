@@ -6,6 +6,9 @@ const log = require('./logger');
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const MAX_SUBTASKS = 8;
 const MAX_DESC_LEN = 500;
+// A 'planning' claim older than this is treated as abandoned (crashed instance).
+// Must stay well above the LLM timeout in llm.js (60s).
+const STALE_CLAIM_INTERVAL = '5 minutes';
 
 const SYSTEM_PROMPT =
   'You are a planning agent. Split the user goal into 1 to 8 concrete, independent subtasks. ' +
@@ -80,10 +83,11 @@ function createApp({ db, llm, executionTopic }) {
     const { taskId, goal, traceId } = msg;
     const ctx = { taskId, traceId, messageId };
 
-    // 1. Atomic claim.
+    // 1. Atomic claim (fresh, or reclaim of an abandoned 'planning' claim).
     const claim = await db.query(
-      "UPDATE tasks SET status = 'planning', updated_at = now() WHERE id = $1 AND status = 'pending' RETURNING id",
-      [taskId],
+      "UPDATE tasks SET status = 'planning', updated_at = now() WHERE id = $1 AND (status = 'pending' " +
+        "OR (status = 'planning' AND updated_at < now() - $2::interval)) RETURNING id",
+      [taskId, STALE_CLAIM_INTERVAL],
     );
 
     if (claim.rowCount === 0) {
@@ -100,6 +104,13 @@ function createApp({ db, llm, executionTopic }) {
       if (subs.rowCount > 0) {
         const pending = subs.rows.filter((r) => r.status === 'pending').map((r) => r.id);
         await publishSubtasks(pending, taskId, traceId);
+        if (task.rows[0].status === 'planning') {
+          // Previous delivery inserted subtasks but died before marking in_progress.
+          await db.query(
+            "UPDATE tasks SET status = 'in_progress', updated_at = now() WHERE id = $1 AND status = 'planning'",
+            [taskId],
+          );
+        }
         log.info('redelivery: re-published pending subtasks', { ...ctx, count: pending.length });
         return res.status(200).json({ status: 'republished', count: pending.length });
       }
@@ -113,6 +124,22 @@ function createApp({ db, llm, executionTopic }) {
 
     // 3. Plan, persist, publish.
     try {
+      // A reclaimed stale claim may already have subtasks: never plan twice.
+      const existing = await db.query(
+        'SELECT id, status FROM subtasks WHERE task_id = $1 ORDER BY created_at ASC',
+        [taskId],
+      );
+      if (existing.rowCount > 0) {
+        const pending = existing.rows.filter((r) => r.status === 'pending').map((r) => r.id);
+        await publishSubtasks(pending, taskId, traceId);
+        await db.query(
+          "UPDATE tasks SET status = 'in_progress', updated_at = now() WHERE id = $1",
+          [taskId],
+        );
+        log.info('claimed task already had subtasks, re-published pending', { ...ctx, count: pending.length });
+        return res.status(200).json({ status: 'republished', count: pending.length });
+      }
+
       const text = await llm.generateText({ system: SYSTEM_PROMPT, prompt: `Goal:\n${goal}` });
       const descriptions = parseSubtasks(text);
 

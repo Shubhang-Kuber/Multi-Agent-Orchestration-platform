@@ -52,6 +52,7 @@ async function post(app, body) {
 test('happy path: plans, inserts in one statement, publishes, marks in_progress', async () => {
   const db = mockDb([
     [/^UPDATE tasks SET status = 'planning'/, { rowCount: 1, rows: [{ id: TASK }] }],
+    [/^SELECT id, status FROM subtasks/, { rowCount: 0, rows: [] }],
     [/^INSERT INTO subtasks/, { rowCount: 2, rows: [{ id: 'a' }, { id: 'b' }] }],
     [/status = 'in_progress'/, { rowCount: 1, rows: [] }],
   ]);
@@ -119,6 +120,7 @@ test('malformed messages -> 400 and no DB access', async () => {
 test('LLM failure -> 500 and status reset to pending', async () => {
   const db = mockDb([
     [/^UPDATE tasks SET status = 'planning'/, { rowCount: 1, rows: [{ id: TASK }] }],
+    [/^SELECT id, status FROM subtasks/, { rowCount: 0, rows: [] }],
     [/status = 'pending'/, { rowCount: 1, rows: [] }],
   ]);
   const topic = mockTopic();
@@ -136,4 +138,40 @@ test('parseSubtasks rejects bad shapes', () => {
   for (const t of ['[]', '{"a":1}', '[1]', JSON.stringify(Array(9).fill('x')), JSON.stringify(['x'.repeat(501)]), 'prose']) {
     assert.throws(() => parseSubtasks(t));
   }
+});
+
+test("stale claim reclaimed with existing subtasks -> no LLM, no insert, republish pending, in_progress", async () => {
+  const db = mockDb([
+    [/^UPDATE tasks SET status = 'planning'/, { rowCount: 1, rows: [{ id: TASK }] }],
+    [/^SELECT id, status FROM subtasks/, { rowCount: 2, rows: [{ id: "a", status: "done" }, { id: "b", status: "pending" }] }],
+    [/SET status = 'in_progress'/, { rowCount: 1, rows: [] }],
+  ]);
+  const topic = mockTopic();
+  let llmCalled = false;
+  const llm = { generateText: async () => { llmCalled = true; return "[\"x\"]"; } };
+  const res = await post(createApp({ db, llm, executionTopic: topic }), envelope({ taskId: TASK, goal: "g", traceId: TRACE }));
+  assert.equal(res.status, 200);
+  assert.equal(llmCalled, false);
+  assert.match(db.calls[0].text, /status = 'planning' AND updated_at < now\(\) - \$2::interval/);
+  assert.deepEqual(db.calls[0].params, [TASK, "5 minutes"]);
+  assert.equal(db.calls.filter((c) => c.text.startsWith("INSERT")).length, 0);
+  assert.deepEqual(topic.published, [{ subtaskId: "b", taskId: TASK, traceId: TRACE }]);
+  assert.ok(db.calls.some((c) => /SET status = 'in_progress'/.test(c.text)));
+});
+
+test("redelivery: status planning with subtasks -> republish pending and set in_progress", async () => {
+  const db = mockDb([
+    [/^UPDATE tasks SET status = 'planning'/, { rowCount: 0, rows: [] }],
+    [/^SELECT id, status FROM tasks/, { rowCount: 1, rows: [{ id: TASK, status: "planning" }] }],
+    [/^SELECT id, status FROM subtasks/, { rowCount: 1, rows: [{ id: "a", status: "pending" }] }],
+    [/SET status = 'in_progress'/, { rowCount: 1, rows: [] }],
+  ]);
+  const topic = mockTopic();
+  const res = await post(createApp({ db, llm: {}, executionTopic: topic }), envelope({ taskId: TASK, goal: "g", traceId: TRACE }));
+  assert.equal(res.status, 200);
+  assert.deepEqual(topic.published, [{ subtaskId: "a", taskId: TASK, traceId: TRACE }]);
+  const upd = db.calls.find((c) => /SET status = 'in_progress'/.test(c.text));
+  assert.ok(upd);
+  assert.match(upd.text, /WHERE id = \$1 AND status = 'planning'/);
+  assert.deepEqual(upd.params, [TASK]);
 });

@@ -9,7 +9,9 @@ Resume project. Must stay inside the GCP free-tier credit.
 - 4 Cloud Run services: api-gateway, planner-agent, executor-agent, critic-agent
 - Pub/Sub topics: tasks.planning, tasks.execution, tasks.review, tasks.done, tasks.dead-letter
 - Push subscriptions with OIDC auth (private services, run.invoker on a service account)
-- Cloud SQL for PostgreSQL, db-f1-micro, connected via Auth Proxy Unix socket
+- Cloud SQL for PostgreSQL, db-f1-micro. Services connect with @google-cloud/cloud-sql-connector
+  using IAM database authentication over the instance's public IP with TLS (no password, no
+  --add-cloudsql-instances); db.js is copied into each service.
 - Tables: tasks, subtasks (attempt_count and trace_id live in subtasks)
 
 ## Rules
