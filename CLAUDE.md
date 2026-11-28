@@ -9,7 +9,9 @@ Resume project. Must stay inside the GCP free-tier credit.
 - 4 Cloud Run services: api-gateway, planner-agent, executor-agent, critic-agent
 - Pub/Sub topics: tasks.planning, tasks.execution, tasks.review, tasks.done, tasks.dead-letter
 - Push subscriptions with OIDC auth (private services, run.invoker on a service account)
-- Cloud SQL for PostgreSQL, db-f1-micro, connected via Auth Proxy Unix socket
+- Cloud SQL for PostgreSQL, db-f1-micro. Services connect with @google-cloud/cloud-sql-connector
+  using IAM database authentication over the instance's public IP with TLS (no password, no
+  --add-cloudsql-instances); db.js is copied into each service.
 - Tables: tasks, subtasks (attempt_count and trace_id live in subtasks)
 
 ## Rules
@@ -30,3 +32,12 @@ Small steps. Explain tradeoffs briefly. Point out bugs directly.
 ## Git
 - Never run git add, git commit, git push, or create branches. I do all git operations myself.
 - You may run read-only commands: git status, git diff, git log.
+
+
+## LLM rules
+- Agents call the LLM only through src/llm.js (generateText). No SDK imports elsewhere.
+- Backend: Vertex AI Gemini, auth via Application Default Credentials only, no API keys.
+  LLM_MODEL=gemini-3.5-flash, LLM_LOCATION=global (both from env vars, never hardcoded).
+- Cost cap in llm.js: maxOutputTokens 2048, and keep thinking minimal using the SDK's
+  thinking config. Check the SDK docs for the exact option name; do not guess it.
+- Node engines must be "22.x" (20.x is unavailable in Cloud Run buildpacks).
