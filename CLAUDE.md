@@ -40,4 +40,6 @@ Small steps. Explain tradeoffs briefly. Point out bugs directly.
   LLM_MODEL=gemini-3.5-flash, LLM_LOCATION=global (both from env vars, never hardcoded).
 - Cost cap in llm.js: maxOutputTokens 2048, and keep thinking minimal using the SDK's
   thinking config. Check the SDK docs for the exact option name; do not guess it.
+- Vertex mode needs GOOGLE_CLOUD_PROJECT and LLM_LOCATION passed explicitly; the SDK does not infer the project from ADC.
+  Cloud Run does not set GOOGLE_CLOUD_PROJECT, so set it as an env var at deploy.
 - Node engines must be "22.x" (20.x is unavailable in Cloud Run buildpacks).
