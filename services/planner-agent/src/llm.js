@@ -15,8 +15,13 @@ function requireEnv(name) {
 
 function getClient() {
   if (!client) {
-    // Vertex mode, Application Default Credentials; project resolved from ADC.
-    client = new GoogleGenAI({ vertexai: true, location: requireEnv('LLM_LOCATION') });
+    // Vertex mode, Application Default Credentials for auth. The SDK does not infer the
+    // project from ADC, so project and location are passed explicitly.
+    client = new GoogleGenAI({
+      vertexai: true,
+      project: requireEnv('GOOGLE_CLOUD_PROJECT'),
+      location: requireEnv('LLM_LOCATION'),
+    });
   }
   return client;
 }

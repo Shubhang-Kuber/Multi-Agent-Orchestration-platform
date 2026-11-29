@@ -15,6 +15,7 @@ const port = Number(requireEnv('PORT'));
 const executionTopicName = requireEnv('PUBSUB_TOPIC_EXECUTION');
 requireEnv('LLM_MODEL');
 requireEnv('LLM_LOCATION');
+requireEnv('GOOGLE_CLOUD_PROJECT');
 
 const { PubSub } = require('@google-cloud/pubsub');
 const { createApp } = require('./app');
