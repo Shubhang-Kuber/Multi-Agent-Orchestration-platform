@@ -14,6 +14,10 @@ Resume project. Must stay inside the GCP free-tier credit.
   --add-cloudsql-instances); db.js is copied into each service.
 - Tables: tasks, subtasks (attempt_count and trace_id live in subtasks)
 
+## Status vocabulary
+- subtasks: pending -> running -> executed -> done|failed (critic may send back to pending)
+- tasks: pending -> planning -> in_progress -> done|failed
+
 ## Rules
 - Region is asia-south1 for everything. Never mix regions.
 - Agents are stateless. State lives in Postgres, never in memory.

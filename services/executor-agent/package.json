@@ -1,0 +1,24 @@
+{
+  "name": "executor-agent",
+  "version": "0.1.0",
+  "main": "src/index.js",
+  "directories": {
+    "test": "test"
+  },
+  "scripts": {
+    "start": "node src/index.js",
+    "test": "node --test"
+  },
+  "description": "Executor agent: performs one subtask via LLM, stores the result, publishes to review topic",
+  "dependencies": {
+    "@google-cloud/cloud-sql-connector": "^1.13.1",
+    "@google-cloud/pubsub": "^6.4.1",
+    "@google/genai": "^3.6.1",
+    "express": "^5.3.0",
+    "pg": "^8.23.1"
+  },
+  "private": true,
+  "engines": {
+    "node": "22.x"
+  }
+}
