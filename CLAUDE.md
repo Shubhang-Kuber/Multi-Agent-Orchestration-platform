@@ -18,6 +18,12 @@ Resume project. Must stay inside the GCP free-tier credit.
 - subtasks: pending -> running -> executed -> done|failed (critic may send back to pending)
 - tasks: pending -> planning -> in_progress -> done|failed
 
+## Critic verdict rules
+- Approve -> subtask done (feedback cleared).
+- Reject -> subtask pending with feedback and republished to execution, until
+  attempt_count reaches 3 (MAX_ATTEMPTS); then failed.
+- Task goes done only when every subtask is done or failed; failed if any subtask failed.
+
 ## Rules
 - Region is asia-south1 for everything. Never mix regions.
 - Agents are stateless. State lives in Postgres, never in memory.
